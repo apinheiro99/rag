@@ -218,7 +218,7 @@ For current OpenAI setup details, see:
 Claude Code does **not** use OpenAI Secure MCP Tunnel. If Claude Code runs on a host that can reach RAG MCP directly, add the Streamable HTTP endpoint:
 
 ```bash
-claude mcp add --transport http rag-mcp http://docker-prod01.lab:8000/mcp
+claude mcp add --transport http rag-mcp http://<rag-host>:8000/mcp
 claude mcp list
 ```
 
@@ -332,8 +332,8 @@ If your LM Studio exposes different IDs, select those IDs in RAG MCP Settings in
 ### 2. Install RAG MCP
 
 ```bash
-git clone https://github.com/apinheiro99/rag-mcp.git
-cd rag-mcp
+git clone https://github.com/apinheiro99/rag.git
+cd rag
 cp .env.example .env
 ./install.sh
 ./start.sh
@@ -363,7 +363,7 @@ Paste this prompt into **Claude Code, Codex, ChatGPT Work or another capable cod
 ```text
 Install RAG MCP from:
 
-https://github.com/apinheiro99/rag-mcp
+https://github.com/apinheiro99/rag
 
 Read README.md, docs/architecture.md and docs/INSTALL_WITH_CLAUDE_CODE.md first.
 

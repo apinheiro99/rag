@@ -1,8 +1,12 @@
 // What is this project's own: which tests exist and how one of them runs. The algorithm is test-split.mjs.
-import { globSync } from "node:fs";
+import { globSync, mkdirSync } from "node:fs";
 
 const files = (...patterns) => () => patterns.flatMap((p) => globSync(p)).sort();
-const pytest = (file) => ({ cmd: "python3", args: ["-m", "pytest", "-q", "-rP", file] });
+// Every run also leaves a JUnit report as an artifact.
+const pytest = (file) => {
+  mkdirSync("ci-summary", { recursive: true });
+  return { cmd: "python3", args: ["-m", "pytest", "-q", "-rP", `--junitxml=ci-summary/${file.replace(/[^a-zA-Z0-9]+/g, "-")}.xml`, file] };
+};
 // The jobs run in the Python image; node (for test-split) comes from a pinned wheel.
 const setup = ["pip install -r requirements.txt -r requirements-dev.txt nodejs-wheel==24.11.1"];
 const python = { image: "python:3.13-bookworm", variables: { PIP_CACHE_DIR: "$CI_PROJECT_DIR/.pip-cache" } };

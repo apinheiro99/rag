@@ -10,6 +10,11 @@ stages:
   - release
   - deploy_production
 
+# Branch pushes only: tags and merge requests create no pipeline.
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH'
+
 variables:
   PIP_CACHE_DIR: "$CI_PROJECT_DIR/.pip-cache"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
@@ -93,7 +98,7 @@ default:
   extends: .validate
   script:
     - python3 scripts/ci_gate.py "Python Compile" python3 -m compileall -q app scripts
-    - python3 scripts/ci_gate.py "Shell Syntax" bash -n install.sh start.sh scripts/deploy-prod.sh scripts/migrate-rag-data.sh scripts/deploy-remote.sh tools/ci/release-tag.sh tools/ci/publish-github.sh scripts/reset-postgres-pgvector-dev.sh
+    - python3 scripts/ci_gate.py "Shell Syntax" bash -n install.sh start.sh scripts/deploy-prod.sh scripts/migrate-rag-data.sh scripts/deploy-remote.sh scripts/install-host.sh tools/ci/release-tag.sh tools/ci/publish-github.sh scripts/reset-postgres-pgvector-dev.sh
 
 "Build Release":
   stage: package

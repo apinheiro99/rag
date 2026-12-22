@@ -184,16 +184,36 @@ rollback_on_failure() {
   fi
   exit "$status"
 }
+# Only the images of the current and the previous deploy stay on the host.
+prune_images() {
+  keep="$(awk '{print $1}' "$LAST_GOOD_FILE" "$PRIVATE/previous-deploy" 2>/dev/null || true)"
+  docker images --format '{{.Repository}}:{{.Tag}}' | grep '/rag/rag:' | while read -r old; do
+    grep -qxF "$old" <<<"$keep" || docker rmi "$old" >/dev/null 2>&1 || true
+  done
+}
+
+# One dump of the database as it was before this version.
+backup_database() {
+  [ "$(docker inspect -f '{{.State.Running}}' rag-postgres 2>/dev/null || true)" = true ] || return 0
+  install -d -m 700 "$PRIVATE/backup"
+  (umask 077; docker exec rag-postgres sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > "$PRIVATE/backup/database.dump.new")
+  mv "$PRIVATE/backup/database.dump.new" "$PRIVATE/backup/database.dump"
+}
+
 if [ "$ACTION" = rollback ]; then
   previous="$PRIVATE/previous-deploy"
   [ -f "$previous" ] || { echo "no previous deploy recorded" >&2; exit 1; }
   read -r RAG_IMAGE RAG_BUILD_VERSION RAG_BUILD_COMMIT < "$previous"
   up
   wait_app_ready "$RAG_BUILD_COMMIT"
-  cp "$previous" "$LAST_GOOD_FILE"
+  # The two records swap places, so a second rollback goes forward again.
+  target_record="$(cat "$previous")"
+  cp "$LAST_GOOD_FILE" "$previous"
+  printf '%s\n' "$target_record" > "$LAST_GOOD_FILE"
   exit 0
 fi
 pull_image "$image"
+backup_database
 trap rollback_on_failure EXIT
 ROLLBACK_ARMED=true
 
@@ -242,3 +262,4 @@ printf '%s %s %s\n' "$image" "$version" "$commit" > "$LAST_GOOD_FILE"
 ROLLBACK_ARMED=false
 trap - EXIT
 rm -rf "$DOCKER_CONFIG"
+prune_images

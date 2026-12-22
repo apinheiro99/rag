@@ -4,8 +4,8 @@
 Roda somente com a stdlib do Python 3.10+ (nenhum pip install necessário).
 
 Uso típico (stack Docker no ar):
-    python3 scripts/e2e_check.py --url http://docker-prod01.lab:8000 \
-        --lm-url http://192.168.1.10:1234
+    python3 scripts/e2e_check.py --url http://<rag-host>:8000 \
+        --lm-url http://<lm-studio-host>:1234
 
 Com LM Studio simulado (validação sem LM Studio real):
     python3 scripts/fake_lmstudio.py --port 1234 &
