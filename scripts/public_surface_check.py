@@ -19,6 +19,8 @@ for rel in tracked:
             errors.append(f'non-placeholder POSTGRES_PASSWORD: {rel}:{n}')
         if re.search(r'^RAG_API_TOKEN=(?!change-me-api-token$).+',line):
             errors.append(f'non-placeholder RAG_API_TOKEN: {rel}:{n}')
+        if re.search(r'\b(192\.168|10\.\d{1,3})\.\d{1,3}\.\d{1,3}\b|[A-Za-z0-9-]+\.lab\b', line):
+            errors.append(f'internal address: {rel}:{n}')
         openssh_marker='BEGIN OPENSSH ' + 'PRIVATE KEY'
         generic_marker='BEGIN ' + 'PRIVATE KEY'
         if openssh_marker in line or generic_marker in line:

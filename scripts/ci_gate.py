@@ -11,12 +11,16 @@ def main() -> int:
         return 2
     name, command = sys.argv[1], sys.argv[2:]
     started = datetime.now(timezone.utc)
-    completed = subprocess.run(command, check=False)
+    out = Path("ci-summary"); out.mkdir(parents=True, exist_ok=True)
+    safe = re.sub(r"[^a-z0-9]+", "-", name.casefold()).strip("-") or "validation"
+    # The output is shown as it arrives and kept as a log artifact.
+    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as completed:
+        with (out/f"{safe}.log").open("wb") as log:
+            for line in completed.stdout:
+                log.write(line); sys.stdout.buffer.write(line); sys.stdout.flush()
     finished = datetime.now(timezone.utc)
     exit_code = int(completed.returncode)
     status = "PASS" if exit_code == 0 else "FAIL"
-    out = Path("ci-summary"); out.mkdir(parents=True, exist_ok=True)
-    safe = re.sub(r"[^a-z0-9]+", "-", name.casefold()).strip("-") or "validation"
     duration = max(0, int((finished-started).total_seconds()))
     summary={"gate":name,"status":status,"exit_code":exit_code,"command":command,
       "pipeline_id":os.getenv("CI_PIPELINE_ID"),"pipeline_iid":os.getenv("CI_PIPELINE_IID"),
