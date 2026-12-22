@@ -4,7 +4,7 @@ import { globSync } from "node:fs";
 const files = (...patterns) => () => patterns.flatMap((p) => globSync(p)).sort();
 const pytest = (file) => ({ cmd: "python3", args: ["-m", "pytest", "-q", "-rP", file] });
 // The jobs run in the Python image; node (for test-split) comes from a pinned wheel.
-const setup = ["pip install -r requirements.txt -r requirements-dev.txt nodejs-wheel-binaries==24.11.1"];
+const setup = ["pip install -r requirements.txt -r requirements-dev.txt nodejs-wheel==24.11.1"];
 const python = { image: "python:3.13-bookworm", variables: { PIP_CACHE_DIR: "$CI_PROJECT_DIR/.pip-cache" } };
 
 export default {
