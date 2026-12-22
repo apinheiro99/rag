@@ -1,33 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="${RAG_PROD_ROOT:-$HOME/rag-prod/rag-mcp}"
-RELEASE_MANIFEST="${RAG_RELEASE_MANIFEST:-$CI_PROJECT_DIR/release/manifest.json}"
-[ -f "$RELEASE_MANIFEST" ] || { echo "missing release manifest: $RELEASE_MANIFEST" >&2; exit 1; }
-RELEASE_VERSION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$RELEASE_MANIFEST")"
-RELEASE_TAG="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tag"])' "$RELEASE_MANIFEST")"
-RELEASE_COMMIT="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["commit"])' "$RELEASE_MANIFEST")"
-[ "$RELEASE_VERSION" = "$RELEASE_TAG" ] || { echo "release version/tag mismatch" >&2; exit 1; }
-[ "$RELEASE_COMMIT" = "$CI_COMMIT_SHA" ] || { echo "release commit $RELEASE_COMMIT does not match pipeline $CI_COMMIT_SHA" >&2; exit 1; }
-export RAG_BUILD_VERSION="$RELEASE_VERSION"
-export RAG_BUILD_COMMIT="$RELEASE_COMMIT"
+# Runs on the target host, as root, from $RAG_PRIVATE_PATH/release. The image comes from the Registry:
+# nothing is built here. The registry password arrives on stdin.
 : "${RAG_PRIVATE_PATH:?RAG_PRIVATE_PATH must point to the durable production private root}"
 PRIVATE="$(realpath -m "$RAG_PRIVATE_PATH")"
 RUNTIME_ENV="$PRIVATE/.env"
 
-mkdir -p "$(dirname "$ROOT")"
-if [ ! -d "$ROOT/.git" ]; then
-  git clone "$CI_REPOSITORY_URL" "$ROOT"
-fi
-PREVIOUS_COMMIT="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || true)"
+TARGET="${RAG_TARGET:?}"
+ACTION="${RAG_ACTION:-deploy}"
+ROOT="$PRIVATE/release"
 LAST_GOOD_FILE="$PRIVATE/last-successful-deploy"
-LAST_GOOD_COMMIT="$(cat "$LAST_GOOD_FILE" 2>/dev/null || true)"
-if [ -z "$LAST_GOOD_COMMIT" ]; then
-  LAST_GOOD_COMMIT="$PREVIOUS_COMMIT"
+# One line: image, version, commit. The previous one is what a manual rollback returns to.
+read -r LAST_GOOD_IMAGE LAST_GOOD_VERSION LAST_GOOD_COMMIT < <(cat "$LAST_GOOD_FILE" 2>/dev/null || true) || true
+IFS= read -r registry_password || true
+if [ "$TARGET" = production ] && [ ! -f "$RUNTIME_ENV" ]; then
+  echo "missing $RUNTIME_ENV: move the production data here before deploying" >&2
+  exit 1
 fi
-git -C "$ROOT" remote set-url origin "$CI_REPOSITORY_URL"
-git -C "$ROOT" fetch origin "$CI_COMMIT_SHA"
-git -C "$ROOT" checkout --detach "$CI_COMMIT_SHA"
 
 # Mirrors REACH: deployment owns one persistent host root. Existing roots are
 # reused; missing roots are created once. Deployment never deletes/replaces it.
@@ -76,22 +66,31 @@ else
   printf '\nRAG_PRIVATE_PATH=%s\n' "$PRIVATE" >> "$RUNTIME_ENV"
 fi
 
+# The pipeline decides what runs; the runtime environment file never overrides it.
+image=${RAG_IMAGE:-} version=${RAG_BUILD_VERSION:-} commit=${RAG_BUILD_COMMIT:-}
 set -a
 # shellcheck disable=SC1090
 . "$RUNTIME_ENV"
 set +a
 
+export RAG_IMAGE="$image" RAG_BUILD_VERSION="$version" RAG_BUILD_COMMIT="$commit" RAG_PRIVATE_PATH="$PRIVATE"
+export RAG_REPOSITORY_PATH="$ROOT/repository"
 cd "$ROOT"
-COMPOSE_ARGS=(-p rag-mcp -f deploy/prod/compose.yml)
-if [ -n "${RAG_TUNNEL_BINARY:-}" ] || [ -n "${RAG_TUNNEL_DIR:-}" ]; then
-  : "${RAG_TUNNEL_BINARY:?RAG_TUNNEL_BINARY must be set when Secure MCP Tunnel is enabled}"
-  : "${RAG_TUNNEL_DIR:?RAG_TUNNEL_DIR must be set when Secure MCP Tunnel is enabled}"
+COMPOSE_ARGS=(-p rag -f deploy/prod/compose.yml)
+TUNNEL=false
+if [ "$TARGET" = production ] && [ -d "$PRIVATE/tunnel" ]; then
+  # Provisioned once by the operator; the directory belongs to the container user.
+  export RAG_TUNNEL_BINARY="$PRIVATE/bin/tunnel-client" RAG_TUNNEL_DIR="$PRIVATE/tunnel"
   [ -f "$RAG_TUNNEL_BINARY" ] || { echo "missing tunnel client binary: $RAG_TUNNEL_BINARY" >&2; exit 1; }
-  # Mirrors REACH: the tunnel directory is operator-provisioned once and owned by the container uid (1000, mode 700), so the
-  # runner can only check the directory itself, never read inside it; the container reports a bad config through its own health.
-  [ -d "$RAG_TUNNEL_DIR" ] || { echo "missing tunnel directory: $RAG_TUNNEL_DIR" >&2; exit 1; }
   COMPOSE_ARGS+=(-f deploy/tunnel.compose.yml)
+  TUNNEL=true
 fi
+
+DOCKER_CONFIG="$(mktemp -d)"
+export DOCKER_CONFIG
+trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+pull_image() { printf '%s' "$registry_password" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY" >/dev/null && docker pull -q "$1"; }
+up() { docker compose --env-file "$RUNTIME_ENV" "${COMPOSE_ARGS[@]}" up -d --no-build; }
 
 HEALTH_URL="http://127.0.0.1:${RAG_PORT:-8000}/api/health"
 
@@ -168,43 +167,47 @@ rollback_on_failure() {
   status=$?
   trap - EXIT
   restore_background_workers
+  rm -rf "$DOCKER_CONFIG"
   if [ "$status" -eq 0 ] || [ "$ROLLBACK_ARMED" != true ]; then
     exit "$status"
   fi
-  if [ -z "$LAST_GOOD_COMMIT" ] || [ "$LAST_GOOD_COMMIT" = "$CI_COMMIT_SHA" ]; then
+  if [ -z "$LAST_GOOD_COMMIT" ] || [ "$LAST_GOOD_COMMIT" = "$commit" ]; then
     echo "deploy failed and no earlier healthy commit is recorded for rollback" >&2
     exit "$status"
   fi
   echo "deploy validation failed; rolling back to last healthy commit $LAST_GOOD_COMMIT" >&2
-  if git fetch origin "$LAST_GOOD_COMMIT" &&
-     git checkout --detach "$LAST_GOOD_COMMIT"; then
-    export RAG_BUILD_COMMIT="$LAST_GOOD_COMMIT"
-    export RAG_BUILD_VERSION="${RAG_BUILD_VERSION}-rollback"
-    if docker compose --env-file "$RUNTIME_ENV" "${COMPOSE_ARGS[@]}" up -d --build &&
-       wait_app_ready "$LAST_GOOD_COMMIT"; then
-      echo "rollback recovered production at $LAST_GOOD_COMMIT" >&2
-    else
-      echo "rollback attempt failed; production requires operator attention" >&2
-    fi
+  export RAG_IMAGE="$LAST_GOOD_IMAGE" RAG_BUILD_VERSION="$LAST_GOOD_VERSION" RAG_BUILD_COMMIT="$LAST_GOOD_COMMIT"
+  if up && wait_app_ready "$LAST_GOOD_COMMIT"; then
+    echo "rollback recovered production at $LAST_GOOD_COMMIT" >&2
   else
-    echo "rollback checkout failed for $LAST_GOOD_COMMIT" >&2
+    echo "rollback attempt failed; production requires operator attention" >&2
   fi
   exit "$status"
 }
+if [ "$ACTION" = rollback ]; then
+  previous="$PRIVATE/previous-deploy"
+  [ -f "$previous" ] || { echo "no previous deploy recorded" >&2; exit 1; }
+  read -r RAG_IMAGE RAG_BUILD_VERSION RAG_BUILD_COMMIT < "$previous"
+  up
+  wait_app_ready "$RAG_BUILD_COMMIT"
+  cp "$previous" "$LAST_GOOD_FILE"
+  exit 0
+fi
+pull_image "$image"
 trap rollback_on_failure EXIT
 ROLLBACK_ARMED=true
 
-docker compose --env-file "$RUNTIME_ENV" "${COMPOSE_ARGS[@]}" up -d --build
-wait_app_ready "$CI_COMMIT_SHA" || { echo "application readiness failed: $HEALTH_URL did not report commit $CI_COMMIT_SHA" >&2; exit 1; }
+up
+wait_app_ready "$commit" || { echo "application readiness failed: $HEALTH_URL did not report commit $commit" >&2; exit 1; }
 pause_background_workers
 
 # Data migrations are explicit deploy steps, never application-startup side effects.
 docker compose --env-file "$RUNTIME_ENV" "${COMPOSE_ARGS[@]}" exec -T app   python -m app.migrate_library_taxonomy
 
-if [ -n "${RAG_TUNNEL_BINARY:-}" ] && [ -n "${RAG_TUNNEL_DIR:-}" ]; then
+if [ "$TUNNEL" = true ]; then
   TUNNEL_READY=false
   for attempt in $(seq 1 30); do
-    if docker exec "${RAG_TUNNEL_CONTAINER_NAME:-rag-mcp-tunnel}"          /usr/local/bin/tunnel-client health --port 8080 --require-control-plane-poll >/dev/null 2>&1; then
+    if docker exec "${RAG_TUNNEL_CONTAINER_NAME:-rag-tunnel}" /usr/local/bin/tunnel-client health --port 8080 --require-control-plane-poll >/dev/null 2>&1; then
       TUNNEL_READY=true
       break
     fi
@@ -229,8 +232,13 @@ EVAL_ARGS=(
 if [ -n "${RAG_API_TOKEN:-}" ]; then
   EVAL_ARGS+=(--bearer-token "$RAG_API_TOKEN")
 fi
-docker compose --env-file "$RUNTIME_ENV" "${COMPOSE_ARGS[@]}" exec -T app "${EVAL_ARGS[@]}"
+# The retrieval evaluation needs the real library; staging starts empty.
+if [ "$TARGET" = production ]; then
+  docker compose --env-file "$RUNTIME_ENV" "${COMPOSE_ARGS[@]}" exec -T app "${EVAL_ARGS[@]}"
+fi
 restore_background_workers
-printf '%s\n' "$CI_COMMIT_SHA" > "$LAST_GOOD_FILE"
+if [ -n "$LAST_GOOD_IMAGE" ] && [ "$LAST_GOOD_IMAGE" != "$image" ]; then cp "$LAST_GOOD_FILE" "$PRIVATE/previous-deploy"; fi
+printf '%s %s %s\n' "$image" "$version" "$commit" > "$LAST_GOOD_FILE"
 ROLLBACK_ARMED=false
 trap - EXIT
+rm -rf "$DOCKER_CONFIG"

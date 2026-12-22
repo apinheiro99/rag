@@ -7,7 +7,7 @@ This guide is designed to be handed directly to Claude Code, Codex, ChatGPT Work
 ```text
 You are installing RAG MCP from:
 
-https://github.com/apinheiro99/rag-mcp
+https://github.com/apinheiro99/rag
 
 Before changing anything:
 1. Read README.md.
@@ -45,7 +45,7 @@ A. Prerequisites
 - Do not substitute another embedding dimension without explicitly planning a reindex.
 
 B. Source
-- Clone https://github.com/apinheiro99/rag-mcp
+- Clone https://github.com/apinheiro99/rag
 - cd rag-mcp
 - inspect the current branch/release and repository status.
 
@@ -119,7 +119,7 @@ If the IDs differ from the reference IDs, use the IDs returned by LM Studio in R
 Installing the service and connecting an MCP client are separate steps. If Claude Code runs on a host that can reach the RAG server, add it directly as a Streamable HTTP MCP server:
 
 ```bash
-claude mcp add --transport http rag-mcp http://docker-prod01.lab:8000/mcp
+claude mcp add --transport http rag-mcp http://<rag-host>:8000/mcp
 claude mcp list
 ```
 
@@ -144,7 +144,7 @@ The repository intentionally does **not** contain tunnel credentials. The operat
 4. Install/download the supported `tunnel-client` binary on the deployment host.
 5. Generate/validate the local profile with `tunnel-client init` / `tunnel-client doctor`, targeting `http://app:8000/mcp`.
 6. Store the resulting config/credentials outside Git and expose only the paths through `RAG_TUNNEL_BINARY` and `RAG_TUNNEL_DIR`.
-7. Redeploy; confirm the `rag-mcp-tunnel` sidecar is healthy and polling.
+7. Redeploy; confirm the `rag-tunnel` sidecar is healthy and polling.
 8. In ChatGPT, add a custom MCP server with **Connection: Tunnel**, select the same tunnel, and test `list_collections` / `rag_search`.
 
 For Responses API or Codex flows, use the resulting `tunnel_id` in the MCP tool definition rather than trying to pass the private RAG URL as `server_url`.

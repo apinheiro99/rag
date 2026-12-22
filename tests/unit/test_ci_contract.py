@@ -8,66 +8,33 @@ def test_ci_has_separate_blocking_validation_gates():
         "Secret Scan",
         "Public Surface",
         "Static Checks",
-        "Unit",
-        "Regression",
-        "Integration",
     ):
-        assert job in ci
-        extends = ci[job].get("extends")
-        assert extends == ".validation-job" or ".validation-job" in (extends or [])
+        assert ci[job]["extends"] == ".validate"
+    assert ci["Tests"]["trigger"]["strategy"] == "depend"
 
 
-def test_publish_depends_on_all_validation_gates_and_green_tag():
+def test_delivery_follows_the_shared_model():
     ci = yaml.safe_load(Path(".gitlab-ci.yml").read_text())
-    needs = {x if isinstance(x, str) else x["job"] for x in ci["Publish GitHub"]["needs"]}
-    assert {
-        "Secret Scan",
-        "Public Surface",
-        "Static Checks",
-        "Unit",
-        "Regression",
-        "Integration",
-        "ci-tag-green",
-        "Build Release",
-    } <= needs
-
-
-def test_feature_branches_run_validation_only_and_main_owns_release_side_effects():
-    ci = yaml.safe_load(Path(".gitlab-ci.yml").read_text())
-    assert ci["stages"] == ["validate", "tag", "release", "publish", "deploy"]
-    for job in ("ci-tag-green", "Build Release", "Publish GitHub", "Deploy Production"):
+    assert ci["stages"] == [
+        "precheck", "validate", "package", "deploy_staging", "e2e_staging", "release", "deploy_production",
+    ]
+    assert set(ci["Build Release"]["needs"]) == {"Secret Scan", "Public Surface", "Static Checks", "Tests"}
+    assert ci["Release Tag"]["needs"] == ["E2E Staging"]
+    production = {x if isinstance(x, str) else x["job"] for x in ci["Deploy Production"]["needs"]}
+    assert production == {"Build Release", "E2E Staging", "Release Tag", "Publish GitHub"}
+    assert ci["Publish GitHub"]["script"] == ["tools/ci/publish-github.sh"]
+    for job in ("Build Release", ".delivery"):
         assert "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH" in str(ci[job]["rules"])
-    assert "Publish Gate" not in ci
-    assert "Deploy Gate" not in ci
-    assert "ci-tag-red" not in ci
-
-def test_publish_script_verifies_exact_github_sha():
-    script = Path("scripts/publish-github.sh").read_text()
-    assert "git ls-remote github refs/heads/main" in script
-    assert 'REMOTE_MAIN" = "$CI_COMMIT_SHA' in script
-    assert 'REMOTE_TAG" = "$CI_COMMIT_SHA' in script
 
 
-def test_release_version_is_the_pipeline_tag_and_deploy_consumes_manifest():
-    ci = Path(".gitlab-ci.yml").read_text()
-    release = Path("scripts/build_release.py").read_text()
+def test_image_is_built_once_and_hosts_only_pull_it():
     deploy = Path("scripts/deploy-prod.sh").read_text()
-    dockerfile = Path("Dockerfile").read_text()
     compose = Path("deploy/prod/compose.yml").read_text()
-    tag_formula = 'v$(date -u -d "$CI_PIPELINE_CREATED_AT" +%Y.%m).$(printf "%06d" "$CI_PIPELINE_IID")'
-    assert ci.count(tag_formula) >= 2
-    assert '"tag": args.version' in release
-    assert '"version": args.version' in release
-    assert 'release/manifest.json' in deploy
-    assert 'RELEASE_VERSION' in deploy and 'RELEASE_COMMIT' in deploy
-    assert '[ "$RELEASE_VERSION" = "$RELEASE_TAG" ]' in deploy
-    assert '[ "$RELEASE_COMMIT" = "$CI_COMMIT_SHA" ]' in deploy
-    assert "ARG RAG_BUILD_VERSION=dev" in dockerfile
-    assert "ARG RAG_BUILD_COMMIT=" in dockerfile
-    assert "org.opencontainers.image.version=$RAG_BUILD_VERSION" in dockerfile
-    assert "org.opencontainers.image.revision=$RAG_BUILD_COMMIT" in dockerfile
-    assert "RAG_BUILD_VERSION: ${RAG_BUILD_VERSION:-dev}" in compose
-    assert "RAG_BUILD_COMMIT: ${RAG_BUILD_COMMIT:-}" in compose
+    dockerfile = Path("Dockerfile").read_text()
+    assert "--build" not in deploy.replace("--no-build", "")
+    assert "build:" not in compose and "${RAG_IMAGE:?" in compose
+    assert "ARG RAG_BUILD_VERSION=dev" in dockerfile and "ARG RAG_BUILD_COMMIT=" in dockerfile
+    assert 'missing $RUNTIME_ENV' in deploy
 
 
 def test_mcp_get_document_offloads_extraction_from_event_loop():
@@ -75,12 +42,12 @@ def test_mcp_get_document_offloads_extraction_from_event_loop():
     assert "text = await asyncio.to_thread(_load_text)" in source
 
 
-def test_ingest_start_rejects_ready_documents_and_e2e_defaults_match_prod_topology():
+def test_ingest_start_rejects_ready_documents_and_e2e_defaults_are_local():
     api = Path("app/api.py").read_text()
     e2e = Path("scripts/e2e_check.py").read_text()
     assert "WHERE d.id = ANY(%s::uuid[]) AND d.status='staged'" in api
-    assert 'http://docker-prod01.lab:8000' in e2e
-    assert 'http://192.168.1.10:1234' in e2e
+    assert 'http://localhost:8000' in e2e
+    assert 'http://localhost:1234' in e2e
 
 
 def test_reindex_blocks_active_documents_and_graph_enrichment_is_fail_open():
@@ -103,5 +70,5 @@ def test_ingest_and_search_gpu_work_use_single_runtime_fifo():
 
 
 def test_integration_ci_reports_passed_diagnostics_for_explain_measurements():
-    ci = Path(".gitlab-ci.yml").read_text()
-    assert 'python3 -m pytest -q -rP tests/integration' in ci
+    config = Path("tools/ci/test-config.mjs").read_text()
+    assert '"-rP"' in config and "tests/integration/test_*.py" in config

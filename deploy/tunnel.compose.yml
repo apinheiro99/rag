@@ -1,6 +1,6 @@
 services:
   rag-tunnel:
-    container_name: ${RAG_TUNNEL_CONTAINER_NAME:-rag-mcp-tunnel}
+    container_name: ${RAG_TUNNEL_CONTAINER_NAME:-rag-tunnel}
     image: ${RAG_TUNNEL_BASE_IMAGE:-node:24-bookworm-slim}
     restart: unless-stopped
     user: "1000:1000"
