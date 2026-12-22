@@ -1,9 +1,10 @@
-name: rag-mcp
+name: rag
 
 # Production stack. RAG_PRIVATE_PATH is an operator-owned durable host root.
 # It is never a Git checkout requirement and is never replaced by deployment.
 services:
   db:
+    container_name: rag-postgres
     image: ${PGVECTOR_IMAGE:-pgvector/pgvector:0.8.7-pg19}
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-rag}
@@ -20,12 +21,8 @@ services:
       retries: 20
 
   app:
-    build:
-      context: ../..
-      dockerfile: Dockerfile
-      args:
-        RAG_BUILD_VERSION: ${RAG_BUILD_VERSION:-dev}
-        RAG_BUILD_COMMIT: ${RAG_BUILD_COMMIT:-}
+    container_name: rag
+    image: ${RAG_IMAGE:?image built by the pipeline}
     depends_on:
       db:
         condition: service_healthy
@@ -49,7 +46,7 @@ services:
       - "${RAG_PORT:-8000}:8000"
     volumes:
       - ${RAG_PRIVATE_PATH:?absolute persistent RAG private root}:/rag-private
-      - ../..:/rag-repository:ro
+      - ${RAG_REPOSITORY_PATH:-../..}:/rag-repository:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped

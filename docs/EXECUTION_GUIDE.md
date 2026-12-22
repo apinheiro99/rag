@@ -328,7 +328,7 @@ A auditoria original foi feita sobre `99aa3b6`; sempre reconfirmar no HEAD.
 - [x] AUD-007 — Qwen reranker não converte massa residual não observada em `yes`; top-logprobs somente com `no` retornam 0.0.
 - [x] AUD-009 — `/ingest/start` com IDs explícitos aceita apenas documentos `staged`; `ready` exige fluxo de reindex dedicado.
 - [x] AUD-012 — source-sync coleta blobs antigos e remove apenas paths sem qualquer documento restante apontando para eles.
-- [x] AUD-019 — E2E atualizado para `docker-prod01.lab:8000` e LM Studio `192.168.1.10:1234`, com override por ambiente.
+- [x] AUD-019 — E2E atualizado para `<rag-host>:8000` e LM Studio `<lmstudio-host>:1234`, com override por ambiente.
 - [x] AUD-022 — cobertura PostgreSQL real ampliada com lexical + metadata + RRF/fusion em conjunto; sem mock do banco.
 
 ### Reais, mas exigem decisão pequena antes

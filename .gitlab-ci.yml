@@ -4,10 +4,11 @@ image: python:3.13-bookworm
 stages:
   - precheck
   - validate
-  - tag
+  - package
+  - deploy_staging
+  - e2e_staging
   - release
-  - publish
-  - deploy
+  - deploy_production
 
 variables:
   PIP_CACHE_DIR: "$CI_PROJECT_DIR/.pip-cache"
@@ -92,91 +93,124 @@ default:
   extends: .validate
   script:
     - python3 scripts/ci_gate.py "Python Compile" python3 -m compileall -q app scripts
-    - python3 scripts/ci_gate.py "Shell Syntax" bash -n install.sh start.sh scripts/deploy-prod.sh scripts/migrate-rag-data.sh scripts/publish-github.sh scripts/reset-postgres-pgvector-dev.sh
-
-.ci-tag:
-  stage: tag
-  image: debian:13-slim
-  interruptible: false
-  variables:
-    GIT_DEPTH: "0"
-  before_script: []
-  script:
-    - apt-get update && apt-get install -y --no-install-recommends git ca-certificates
-    - 'if [ -n "$CI_SERVER_TLS_CA_FILE" ]; then export GIT_SSL_CAINFO="$CI_SERVER_TLS_CA_FILE"; fi'
-    - git remote set-url origin "https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git"
-    - 'TAG="v$(date -u -d "$CI_PIPELINE_CREATED_AT" +%Y.%m).$(printf "%06d" "$CI_PIPELINE_IID")"; if [ "$CI_TAG_RESULT" = "fail" ]; then TAG="${TAG}-fail"; fi; export TAG'
-    - git tag "$TAG" "$CI_COMMIT_SHA"
-    - git push origin "refs/tags/$TAG"
-
-ci-tag-green:
-  extends: .ci-tag
-  variables:
-    CI_TAG_RESULT: pass
-  rules:
-    - if: '$CI_COMMIT_TAG'
-      when: never
-    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-      when: on_success
+    - python3 scripts/ci_gate.py "Shell Syntax" bash -n install.sh start.sh scripts/deploy-prod.sh scripts/migrate-rag-data.sh scripts/deploy-remote.sh tools/ci/release-tag.sh tools/ci/publish-github.sh scripts/reset-postgres-pgvector-dev.sh
 
 "Build Release":
-  stage: release
-  image: python:3.13-bookworm
+  stage: package
+  image: docker:29
+  services:
+    - docker:29-dind
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_VERIFY: "1"
+    DOCKER_TLS_CERTDIR: /certs
+    DOCKER_CERT_PATH: /certs/client
   before_script: []
-  needs:
-    - "Secret Scan"
-    - "Public Surface"
-    - "Static Checks"
-    - "Tests"
-    - "ci-tag-green"
+  cache: []
+  needs: ["Secret Scan", "Public Surface", "Static Checks", "Tests"]
   rules:
-    - if: '$CI_COMMIT_TAG'
-      when: never
-    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
   script:
-    - VERSION="v$(date -u -d "$CI_PIPELINE_CREATED_AT" +%Y.%m).$(printf "%06d" "$CI_PIPELINE_IID")"; export VERSION
-    - mkdir -p release
-    - python3 scripts/build_release.py --version "$VERSION" --commit "$CI_COMMIT_SHA" --output release
+    - VERSION="v$(date -u -d "${CI_PIPELINE_CREATED_AT%T*}" +%Y.%m).$(printf "%06d" "$CI_PIPELINE_IID")"
+    - IMAGE="$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - docker build --build-arg RAG_BUILD_VERSION="$VERSION" --build-arg RAG_BUILD_COMMIT="$CI_COMMIT_SHA" -t "$IMAGE" .
+    - docker push "$IMAGE"
+    - printf 'RAG_IMAGE=%s\nRAG_BUILD_ID=%s\n' "$IMAGE" "$VERSION" > image.env
   artifacts:
-    expire_in: 14 days
-    paths:
-      - release/
+    expire_in: 3 days
+    reports:
+      dotenv: image.env
 
-"Publish GitHub":
-  stage: publish
-  tags: [rag-prod]
+.delivery:
+  image: node:24-bookworm
   before_script: []
+  cache: []
   interruptible: false
-  needs:
-    - "Secret Scan"
-    - "Public Surface"
-    - "Static Checks"
-    - "Tests"
-    - "ci-tag-green"
-    - job: "Build Release"
-      artifacts: false
   rules:
-    - if: '$CI_COMMIT_TAG'
-      when: never
-    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-  script:
-    - bash scripts/publish-github.sh
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
 
-"Deploy Production":
-  stage: deploy
-  tags: [rag-prod]
-  before_script: []
-  interruptible: false
+"Deploy Staging":
+  extends: .delivery
+  stage: deploy_staging
   needs:
     - job: "Build Release"
       artifacts: true
-    - job: "Publish GitHub"
-      artifacts: false
+  environment:
+    name: staging
+  resource_group: rag-staging
   script:
-    - export RAG_TUNNEL_BINARY="$HOME/rag-prod/bin/tunnel-client"
-    - export RAG_TUNNEL_DIR="$HOME/rag-prod/tunnel"
-    - bash scripts/deploy-prod.sh
+    - bash scripts/deploy-remote.sh staging deploy "$RAG_BUILD_ID"
+
+"E2E Staging":
+  extends: .delivery
+  stage: e2e_staging
+  needs:
+    - job: "Build Release"
+      artifacts: true
+    - job: "Deploy Staging"
+      artifacts: false
+  environment:
+    name: staging
+    action: verify
+  resource_group: rag-staging
+  script:
+    - bash scripts/deploy-remote.sh staging check
+
+# Delivery order on main: staging -> release tag -> GitHub -> production.
+"Release Tag":
+  extends: .delivery
+  stage: release
+  needs: ["E2E Staging"]
+  variables:
+    GIT_DEPTH: "0"
+  script:
+    - tools/ci/release-tag.sh
+  artifacts:
+    reports:
+      dotenv: release.env
+
+"Publish GitHub":
+  extends: .delivery
+  stage: release
+  needs:
+    - job: "Release Tag"
+      artifacts: true
+  variables:
+    GIT_DEPTH: "0"
   rules:
-    - if: '$CI_COMMIT_TAG'
-      when: never
-    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $PUBLISH_GITHUB == "true"'
+  script:
+    - tools/ci/publish-github.sh
+
+.production:
+  extends: .delivery
+  stage: deploy_production
+  environment:
+    name: production
+  resource_group: rag-production
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $PROD_HOST'
+
+"Deploy Production":
+  extends: .production
+  needs:
+    - job: "Build Release"
+      artifacts: true
+    - "E2E Staging"
+    - "Release Tag"
+    - job: "Publish GitHub"
+      optional: true
+  # RELEASE_TAG, from "Release Tag", is the version production shows.
+  script:
+    - bash scripts/deploy-remote.sh production deploy "$RELEASE_TAG"
+
+"Rollback Production":
+  extends: .production
+  needs: []
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $PROD_HOST'
+      when: manual
+      allow_failure: true
+  script:
+    - bash scripts/deploy-remote.sh production rollback

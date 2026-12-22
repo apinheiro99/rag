@@ -115,9 +115,9 @@ flowchart LR
 Reference runtime currently observed:
 
 - local API: `http://127.0.0.1:8000`
-- production LAN API: `http://docker-prod01.lab:8000`
-- MCP endpoint: `http://docker-prod01.lab:8000/mcp`
-- LM Studio: `http://192.168.1.10:1234`
+- production LAN API: `http://<rag-host>:8000`
+- MCP endpoint: `http://<rag-host>:8000/mcp`
+- LM Studio: `http://<lmstudio-host>:1234`
 
 These addresses are deployment facts, not architecture requirements. OpenAI Secure MCP Tunnel support is implemented in the repository, but the tunnel identity/runtime credentials are operator-provisioned outside the repository.
 
@@ -534,7 +534,7 @@ flowchart TD
 **Claude Code:** OpenAI Secure MCP Tunnel is not a Claude transport. When Claude Code runs on a machine that can reach the RAG host, add the HTTP MCP server directly:
 
 ```bash
-claude mcp add --transport http rag-mcp http://docker-prod01.lab:8000/mcp
+claude mcp add --transport http rag-mcp http://<rag-host>:8000/mcp
 claude mcp list
 ```
 
@@ -835,8 +835,8 @@ Viável e rápido, mas 12B foi mais rápido e não mostrou perda de qualidade no
 
 RAG MCP está operacional:
 - API local: `http://127.0.0.1:8000`
-- API PROD/LAN: `http://docker-prod01.lab:8000`
-- LM Studio: `http://192.168.1.10:1234`
+- API PROD/LAN: `http://<rag-host>:8000`
+- LM Studio: `http://<lmstudio-host>:1234`
 - PostgreSQL + pgvector
 - worker ativo
 - MCP habilitado
@@ -901,67 +901,28 @@ rag
 - MCP server
 - Docker Compose
 
-## GitLab → GitHub publication contract
+## Delivery pipeline
 
-The public `rag-mcp` repository is mirrored from GitLab to GitHub only after the default-branch validation pipeline is green. GitLab remains the CI/CD authority; GitHub is the public mirror.
-
-Canonical remotes:
-
-```text
-GitLab: git@gitlab-prod-01.lab:rag/rag-mcp.git
-GitHub: git@github.com:apinheiro99/rag-mcp.git
-```
-
-Publication uses a **GitHub SSH Deploy Key with write access**, not a GitHub API token and not `CI_JOB_TOKEN`. The private key/config are operator-owned host material and are read by the production runner from `RAG_PUBLICATION_PATH`.
-
-Expected host layout:
-
-```text
-$RAG_PUBLICATION_PATH/
-├── credentials/
-│   └── github/
-│       ├── rag-mcp
-│       └── rag-mcp.pub
-└── config/
-    └── github.env
-```
-
-`config/github.env` defines the public target, e.g.:
-
-```text
-RAG_GITHUB_OWNER=apinheiro99
-RAG_GITHUB_REPO=rag-mcp
-```
-
-`Publish GitHub` runs on the production runner only after `Public Surface`, `Unit + Regression`, `Integration` and `ci-tag-green` succeed. The publication script sets `GIT_SSH_COMMAND` to the private Deploy Key, adds the GitHub remote and pushes the validated commit to `main` plus the green version tag.
+GitLab is the CI/CD authority; GitHub is the public mirror.
 
 ```mermaid
 flowchart TD
-    FB[Feature branch push] --> FV[Validate only]
-    FV --> MERGE[Merge when green]
-    MERGE --> MAIN[main]
-    MAIN --> MV[Validate]
-    MV --> TAG[Green version tag]
-    TAG --> REL[Build Release]
-    REL --> PUB[Publish GitHub main + tag]
-    PUB --> PROD[Deploy Production]
+    FB[Branch push] --> FV[Validate]
+    FV --> MAIN[Merge to main]
+    MAIN --> REL[Build image once]
+    REL --> STG[Deploy staging and check]
+    STG --> TAG[Release tag]
+    TAG --> PUB[Publish GitHub]
+    PUB --> PROD[Deploy production]
 ```
 
-Feature branches never create versions or deployment side effects. Failed pipelines do not create `*-fail` tags.
-
-Internal GitLab repository/tag operations may use `CI_JOB_TOKEN`; GitHub publication must not depend on `CI_JOB_TOKEN`. The publication job also **must not clone or replace `rag-private`**. Host publication material already exists persistently and is only read by the job.
-
-This separation is intentional:
-- `rag-mcp`: public product source;
-- `rag-private`: recovery/configuration material;
-- `RAG_PRIVATE_PATH`: live production state;
-- `RAG_PUBLICATION_PATH`: host-side GitHub publication credentials/config.
+Staging and production only pull the image; the runner deploys over SSH (`scripts/deploy-remote.sh`). Persistent data and secrets live in `/projects/rag-private` on each host. Publication is controlled by the CI/CD variables `GITHUB_REPOSITORY` and `PUBLISH_GITHUB`, and never forces a push.
 
 ## Reference endpoints
 
 - RAG local: `http://127.0.0.1:8000`
-- RAG PROD/LAN: `http://docker-prod01.lab:8000`
-- LM Studio: `http://192.168.1.10:1234`
+- RAG PROD/LAN: `http://<rag-host>:8000`
+- LM Studio: `http://<lmstudio-host>:1234`
 
 ## MCP validation
 
@@ -1020,7 +981,7 @@ No processing/model default should be hardcoded in consuming modules when it bel
 
 ## LM Studio
 
-Current LAN instance: `http://192.168.1.10:1234`
+Current LAN instance: `http://<lmstudio-host>:1234`
 
 Model roles:
 
@@ -1061,7 +1022,7 @@ Ingestion settings include chunk size, overlap, minimum chunk size, strategy, em
 
 ## Network
 
-The API is currently published on host port 8000. Production LAN clients can use `http://docker-prod01.lab:8000`.
+The API is currently published on host port 8000. Production LAN clients can use `http://<rag-host>:8000`.
 
 Private deployment addresses are runtime facts, not architectural requirements.
 
