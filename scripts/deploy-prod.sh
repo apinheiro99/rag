@@ -151,13 +151,13 @@ print("true" if idle else "false")
 DEPLOY_PAUSE_ACTIVE=false
 
 pause_background_workers() {
-  curl -fsS -X POST "${HEALTH_URL%/api/health}/api/runtime/deploy-pause" >/dev/null
+  curl -fsS -X POST ${RAG_API_TOKEN:+-H "Authorization: Bearer $RAG_API_TOKEN"} "${HEALTH_URL%/api/health}/api/runtime/deploy-pause" >/dev/null
   DEPLOY_PAUSE_ACTIVE=true
 }
 
 restore_background_workers() {
   if [ "$DEPLOY_PAUSE_ACTIVE" = true ]; then
-    curl -fsS -X POST "${HEALTH_URL%/api/health}/api/runtime/deploy-resume" >/dev/null 2>&1 || true
+    curl -fsS -X POST ${RAG_API_TOKEN:+-H "Authorization: Bearer $RAG_API_TOKEN"} "${HEALTH_URL%/api/health}/api/runtime/deploy-resume" >/dev/null 2>&1 || true
     DEPLOY_PAUSE_ACTIVE=false
   fi
 }
