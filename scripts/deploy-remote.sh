@@ -3,7 +3,7 @@
 # usage: deploy-remote.sh <staging|production> <deploy|check|rollback> [version]
 set -euo pipefail
 target=$1 action=$2 version=${3:-}
-root=/projects/rag-private
+root=${RAG_ROOT:-/projects/rag-private}
 if [ "$target" = production ]; then host=$PROD_HOST hosts=$PROD_KNOWN_HOSTS; else host=$STAGING_HOST hosts=$STAGING_KNOWN_HOSTS; fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
