@@ -1,14 +1,8 @@
-workflow:
-  rules:
-    - if: '$CI_COMMIT_TAG'
-      when: never
-    - if: '$CI_PIPELINE_SOURCE == "push"'
-      when: always
-    - when: never
-
+# The pipeline model is the same in every project (GitLab MCP knowledge base, ci-cd/Esteira_Modelo.md).
 image: python:3.13-bookworm
 
 stages:
+  - precheck
   - validate
   - tag
   - release
@@ -20,7 +14,7 @@ variables:
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
 
 default:
-  tags: [scope]
+  tags: [rag]
   cache:
     key:
       files:
@@ -28,68 +22,77 @@ default:
         - requirements-dev.txt
     paths:
       - .pip-cache/
-  before_script:
-    - pip install -r requirements.txt -r requirements-dev.txt
 
-.branch-push-only:
+"ci-reuse-validation":
+  stage: precheck
+  image: node:24-bookworm
+  variables:
+    GIT_DEPTH: "2"
+  before_script: []
+  cache: []
   rules:
-    - if: '$CI_COMMIT_TAG'
-      when: never
-    - if: '$CI_PIPELINE_SOURCE == "push"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  script:
+    - bash tools/ci/reuse-validation.sh || echo "REUSE_VALIDATION=false" > ci-reuse.env
+  artifacts:
+    reports:
+      dotenv: ci-reuse.env
 
-.validation-summary:
+.validate:
+  stage: validate
+  needs:
+    - job: ci-reuse-validation
+      optional: true
+      artifacts: true
+  before_script:
+    - if [ "${REUSE_VALIDATION:-false}" = "true" ]; then echo "Validation reused; skipping ${CI_JOB_NAME}."; exit 0; fi
+    - pip install -r requirements.txt -r requirements-dev.txt
   artifacts:
     when: always
     expire_in: 14 days
     paths:
       - ci-summary/
 
-.validation-job:
-  extends:
-    - .branch-push-only
-    - .validation-summary
+# Tests run in a child pipeline split by LPT (tools/ci/test-split.mjs, the same in every project).
+"test-plan":
   stage: validate
+  image: node:24-bookworm
+  needs:
+    - job: ci-reuse-validation
+      optional: true
+      artifacts: true
+  script:
+    - node tools/ci/test-split.mjs plan
+  artifacts:
+    expire_in: 3 days
+    paths: [ci-plan/]
+
+"Tests":
+  stage: validate
+  needs: ["test-plan"]
+  variables:
+    PARENT_PIPELINE_ID: $CI_PIPELINE_ID
+  trigger:
+    include:
+      - artifact: ci-plan/child.yml
+        job: test-plan
+    strategy: depend
 
 "Secret Scan":
-  extends: .validation-job
+  extends: .validate
   script:
     - python3 scripts/ci_gate.py "Secret Scan" python3 scripts/secret_scan.py
 
 "Public Surface":
-  extends: .validation-job
+  extends: .validate
   script:
     - python3 scripts/ci_gate.py "Public Surface" python3 scripts/public_surface_check.py
 
 "Static Checks":
-  extends: .validation-job
+  extends: .validate
   script:
     - python3 scripts/ci_gate.py "Python Compile" python3 -m compileall -q app scripts
     - python3 scripts/ci_gate.py "Shell Syntax" bash -n install.sh start.sh scripts/deploy-prod.sh scripts/migrate-rag-data.sh scripts/publish-github.sh scripts/reset-postgres-pgvector-dev.sh
-
-"Unit":
-  extends: .validation-job
-  script:
-    - python3 scripts/ci_gate.py "Unit" python3 -m pytest -q tests/unit
-
-"Regression":
-  extends: .validation-job
-  script:
-    - python3 scripts/ci_gate.py "Regression" python3 -m pytest -q tests/regression
-
-"Integration":
-  extends: .validation-job
-  services:
-    - name: pgvector/pgvector:0.8.7-pg19
-      alias: db
-  variables:
-    POSTGRES_HOST: db
-    POSTGRES_PORT: "5432"
-    POSTGRES_EXPOSE_PORT: "5432"
-    POSTGRES_DB: rag
-    POSTGRES_USER: rag
-    POSTGRES_PASSWORD: rag-ci-only
-  script:
-    - python3 scripts/ci_gate.py "Integration" python3 -m pytest -q -rP tests/integration
 
 .ci-tag:
   stage: tag
@@ -124,9 +127,7 @@ ci-tag-green:
     - "Secret Scan"
     - "Public Surface"
     - "Static Checks"
-    - "Unit"
-    - "Regression"
-    - "Integration"
+    - "Tests"
     - "ci-tag-green"
   rules:
     - if: '$CI_COMMIT_TAG'
@@ -150,9 +151,7 @@ ci-tag-green:
     - "Secret Scan"
     - "Public Surface"
     - "Static Checks"
-    - "Unit"
-    - "Regression"
-    - "Integration"
+    - "Tests"
     - "ci-tag-green"
     - job: "Build Release"
       artifacts: false

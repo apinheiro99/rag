@@ -8,13 +8,9 @@ def test_ci_has_separate_blocking_validation_gates():
         "Secret Scan",
         "Public Surface",
         "Static Checks",
-        "Unit",
-        "Regression",
-        "Integration",
     ):
-        assert job in ci
-        extends = ci[job].get("extends")
-        assert extends == ".validation-job" or ".validation-job" in (extends or [])
+        assert ci[job]["extends"] == ".validate"
+    assert ci["Tests"]["trigger"]["strategy"] == "depend"
 
 
 def test_publish_depends_on_all_validation_gates_and_green_tag():
@@ -24,9 +20,7 @@ def test_publish_depends_on_all_validation_gates_and_green_tag():
         "Secret Scan",
         "Public Surface",
         "Static Checks",
-        "Unit",
-        "Regression",
-        "Integration",
+        "Tests",
         "ci-tag-green",
         "Build Release",
     } <= needs
@@ -34,7 +28,7 @@ def test_publish_depends_on_all_validation_gates_and_green_tag():
 
 def test_feature_branches_run_validation_only_and_main_owns_release_side_effects():
     ci = yaml.safe_load(Path(".gitlab-ci.yml").read_text())
-    assert ci["stages"] == ["validate", "tag", "release", "publish", "deploy"]
+    assert ci["stages"] == ["precheck", "validate", "tag", "release", "publish", "deploy"]
     for job in ("ci-tag-green", "Build Release", "Publish GitHub", "Deploy Production"):
         assert "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH" in str(ci[job]["rules"])
     assert "Publish Gate" not in ci
@@ -103,5 +97,5 @@ def test_ingest_and_search_gpu_work_use_single_runtime_fifo():
 
 
 def test_integration_ci_reports_passed_diagnostics_for_explain_measurements():
-    ci = Path(".gitlab-ci.yml").read_text()
-    assert 'python3 -m pytest -q -rP tests/integration' in ci
+    config = Path("tools/ci/test-config.mjs").read_text()
+    assert '"-rP"' in config and "tests/integration/test_*.py" in config

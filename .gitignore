@@ -13,3 +13,7 @@ htmlcov/
 .idea/
 .vscode/
 .pip-cache/
+ci-plan/
+ci-results/
+ci-history/
+ci-summary/
