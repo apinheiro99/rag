@@ -196,7 +196,7 @@ prune_images() {
 backup_database() {
   [ "$(docker inspect -f '{{.State.Running}}' rag-postgres 2>/dev/null || true)" = true ] || return 0
   install -d -m 700 "$PRIVATE/backup"
-  (umask 077; docker exec rag-postgres sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > "$PRIVATE/backup/database.dump.new")
+  (umask 077; docker exec rag-postgres sh -c 'pg_dump -U "$POSTGRES_USER" -Fc -Z1 "$POSTGRES_DB"' > "$PRIVATE/backup/database.dump.new")
   mv "$PRIVATE/backup/database.dump.new" "$PRIVATE/backup/database.dump"
 }
 

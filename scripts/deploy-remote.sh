@@ -29,7 +29,8 @@ mv "$work/repository" "$work/release/repository"
 # Production data is moved by an operator, never created here: an empty root would start an empty database.
 if [ "$target" = staging ]; then remote "sudo -n mkdir -p -m 700 $root"; fi
 remote "sudo -n test -d $root" || { echo "$root does not exist on $target" >&2; exit 1; }
-tar -C "$work/release" -czf - . | remote "sudo -n sh -c 'rm -rf $root/release && mkdir $root/release && tar -xzf - -C $root/release'"
+# The running container still reads the previous release: it is moved aside, never deleted under it.
+tar -C "$work/release" -czf - . | remote "sudo -n sh -c 'rm -rf $root/release.previous && { [ ! -d $root/release ] || mv $root/release $root/release.previous; } && mkdir $root/release && tar -xzf - -C $root/release'"
 remote "sudo -n bash $root/release/install-host.sh $root/release"
 printf '%s\n' "$CI_REGISTRY_PASSWORD" | remote "sudo -n env RAG_TARGET=$target RAG_ACTION=$action RAG_PRIVATE_PATH=$root \
   RAG_IMAGE='${RAG_IMAGE:-}' RAG_BUILD_VERSION='$version' RAG_BUILD_COMMIT='$CI_COMMIT_SHA' \
