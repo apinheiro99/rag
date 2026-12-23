@@ -544,7 +544,7 @@ When API-token protection is enabled, Claude Code also needs the `Authorization:
 
 OpenAI's **Sign in with ChatGPT** is an OAuth/PKCE flow for eligible open-source applications. It can grant an application `chatgpt.tokens.use.direct`, after which the application calls OpenAI's public Responses API with the user's plan-backed access token. This is an **outbound inference provider**. It does not expose a local MCP server to ChatGPT and does not replace Secure MCP Tunnel.
 
-The pattern evaluated in `srbhr/Resume-Matcher` uses dynamic client registration, Authorization Code + PKCE (S256), a loopback `127.0.0.1` callback, encrypted access/refresh-token storage, `/v1/models` for the account model picker, and `/v1/responses` for inference.
+The usual pattern for this flow uses dynamic client registration, Authorization Code + PKCE (S256), a loopback `127.0.0.1` callback, encrypted access/refresh-token storage, `/v1/models` for the account model picker, and `/v1/responses` for inference.
 
 RAG MCP does **not** implement this provider today. Current recommendation: keep LM Studio as the core local model runtime and keep OpenAI access on the client side through MCP/Tunnel. A future ChatGPT-plan provider would only make sense as an explicitly optional fallback for generative/admin workloads; it is not required for retrieval or for ChatGPT to access the RAG.
 
@@ -650,7 +650,7 @@ Implementation rules:
 5. Changes to the visual reference contract require an update to this section.
 ## 18. Documentation information architecture
 
-This documentation follows a task-oriented structure informed by **Docs for Developers** and the existing REACH documentation pattern:
+This documentation follows a task-oriented structure informed by **Docs for Developers**:
 
 - root `README.md` — orientação rápida e link para esta arquitetura;
 - `architecture.md` — única fonte canônica de arquitetura, configuração, decisões, estado, diagramas e validação;
