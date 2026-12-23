@@ -19,7 +19,7 @@ if [ "$TARGET" = production ] && [ ! -f "$RUNTIME_ENV" ]; then
   exit 1
 fi
 
-# Mirrors REACH: deployment owns one persistent host root. Existing roots are
+# Deployment owns one persistent host root. Existing roots are
 # reused; missing roots are created once. Deployment never deletes/replaces it.
 if [ ! -e "$PRIVATE" ]; then
   install -d -m 700 "$PRIVATE"
