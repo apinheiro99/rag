@@ -46,13 +46,12 @@ A. Prerequisites
 
 B. Source
 - Clone https://github.com/apinheiro99/rag
-- cd rag-mcp
+- cd rag
 - inspect the current branch/release and repository status.
 
 C. Configuration
-- Copy .env.example to .env.
-- Select/create a persistent RAG_PRIVATE_PATH outside the repository.
-- Configure PostgreSQL credentials locally.
+- Select the persistent RAG_PRIVATE_PATH, outside the repository. If it already holds .env and data, reuse them.
+- Run ./install.sh once with RAG_PRIVATE_PATH set: it creates the settings there when they are missing and links the clone's .env to them.
 - Configure the LM Studio endpoint using the project's existing settings mechanism.
 - Do not invent model names if the running LM Studio instance can be inspected.
 

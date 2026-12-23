@@ -2,6 +2,8 @@
 
 # RAG MCP
 
+> **Install it with your AI agent.** Copy [one prompt](#install-it-with-claude-code--codex) into Claude Code, Codex or another coding agent and it clones, installs and checks everything. Running it again reuses your private data; on a new machine it creates it.
+
 ### Production-grade, self-hosted retrieval infrastructure for AI agents
 
 **Hybrid retrieval · PostgreSQL/pgvector · adaptive top-k · query decomposition · reranking · MCP · local model runtime · CI/CD**
@@ -334,7 +336,6 @@ If your LM Studio exposes different IDs, select those IDs in RAG MCP Settings in
 ```bash
 git clone https://github.com/apinheiro99/rag.git
 cd rag
-cp .env.example .env
 ./install.sh
 ./start.sh
 ```
@@ -388,7 +389,7 @@ Tasks:
    - `Qwen3-Reranker-4B` (reference ID `qwen3-reranker-4b`).
    Do not silently substitute a different embedding dimension or reranker family.
 4. Clone the repository.
-5. Inspect .env.example and create .env.
+5. Inspect .env.example. install.sh keeps the settings in RAG_PRIVATE_PATH/.env: reuse them if they exist, never overwrite them.
 6. Ask me for the LM Studio URL and desired persistent RAG_PRIVATE_PATH only
    if they cannot be detected safely.
 7. Run the repository's own installation/start scripts.
