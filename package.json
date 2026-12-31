@@ -1,0 +1,10 @@
+{
+  "name": "rag-mcp-ui",
+  "private": true,
+  "scripts": {
+    "build:frontend": "tsc --project tsconfig.frontend.json"
+  },
+  "devDependencies": {
+    "typescript": "7.1.2"
+  }
+}

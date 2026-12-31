@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAG MCP</title>
+<link rel="icon" href="/static/branding/rag-mcp-icon.png" type="image/png">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<aside class="sidebar">
+  <div class="brand">
+    <img src="/static/branding/rag-mcp-lockup.png" alt="RAG MCP">
+  </div>
+  <nav id="nav">
+    <button data-tab="dashboard" class="active"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.5 12 3.5l8.5 7v9.5h-6v-6h-5v6h-6z"/></svg><span>Dashboard</span></button>
+    <button data-tab="import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M4 15v5h16v-5"/></svg><span>Import</span></button>
+    <button data-tab="documents"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h9l3 3V20.5H6zM15 3.5v4h4M9 11h6M9 15h6"/></svg><span>Documents</span></button>
+    <button data-tab="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.2 15.2 5 5"/></svg><span>Search</span></button>
+    <button data-tab="optimizer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18.5h16M6.5 15l3.2-4 3 2.2 5-6.2"/><circle cx="6.5" cy="15" r="1"/><circle cx="9.7" cy="11" r="1"/><circle cx="12.7" cy="13.2" r="1"/><circle cx="17.7" cy="7" r="1"/></svg><span>Optimizer</span></button>
+    <button data-tab="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.3M12 18.9v2.3M2.8 12h2.3M18.9 12h2.3M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7"/><circle cx="12" cy="12" r="7.2"/></svg><span>Settings</span></button>
+  </nav>
+  <div class="sidebar-version" id="sidebarVersion">
+    <span class="version-dot"></span>
+    <div><strong>RAG MCP</strong><span id="versionText">dev</span></div>
+  </div>
+</aside>
+
+<dialog id="authDialog" class="action-dialog" aria-labelledby="authTitle">
+<form id="authForm" method="dialog"><h2 id="authTitle">Connect to RAG MCP</h2><p class="muted">This server requires an API token.</p><label>API token<input id="tokenInput" type="password" required></label><div class="dialog-actions"><button class="btn primary" type="submit">Connect</button></div></form></dialog>
+
+<main>
+  <header class="app-header">
+    <div class="page-heading">
+      <span id="pageHeaderIcon" class="page-header-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3.5 10.5 12 3.5l8.5 7v9.5h-6v-6h-5v6h-6z"/></svg></span>
+      <div><h1 id="pageTitle">Dashboard</h1><p id="pageSubtitle">RAG MCP overview, system health, and retrieval pipeline at a glance.</p></div>
+    </div>
+    <div class="app-header-status"><span class="ready-pill" id="readyPill"><span class="ready-dot"></span><span id="headerStatusText" class="ready-status-text">Ready</span></span><span class="header-sep"></span><svg class="header-user-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3.2"/><path d="M5.5 20c.5-4 2.7-6.2 6.5-6.2s6 2.2 6.5 6.2"/></svg><span>admin</span></div>
+  </header>
+  <!-- ==================== DASHBOARD ==================== -->
+  <section id="tab-dashboard" class="tab active">
+    <div id="dashboardStats" class="dashboard-kpis"></div>
+
+
+    <div class="dashboard-ops-grid">
+      <div class="card dashboard-panel">
+        <div class="panel-title"><span class="panel-icon dashboard-panel-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 12h4l2.2-7 4.1 14 3-9 2.1 5H22"/></svg></span><div><h2>Runtime Health</h2><p>Status of core RAG MCP services.</p></div></div>
+        <div id="runtimeHealth" class="status-list"></div>
+      </div>
+
+      <div class="card dashboard-panel">
+        <div class="panel-title"><span class="panel-icon dashboard-panel-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 8 4-8 4-8-4 8-4Z"/><path d="m4 12 8 4 8-4M4 17l8 4 8-4"/></svg></span><div><h2>Collection Status</h2><p>Document readiness across collections.</p></div></div>
+        <div id="collectionStatus" class="collection-status"></div>
+      </div>
+
+      <div class="card dashboard-panel">
+        <div class="panel-title"><span class="panel-icon dashboard-panel-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 12h4l2.2-7 4.1 14 3-9 2.1 5H22"/></svg></span><div><h2>Recent Activity</h2><p>Latest indexing, import, sync, and search events.</p></div></div>
+        <div id="dashboardActivity" class="activity-list"></div>
+      </div>
+    </div>
+
+    <div class="card model-runtime-panel">
+      <div class="panel-title"><span class="panel-icon dashboard-panel-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg></span><div><h2>Model Runtime</h2><p>Models used by retrieval, classification, and processing.</p></div></div>
+      <div id="modelRuntimeGrid" class="model-runtime-grid"></div>
+    </div>
+  </section>
+
+  <!-- ==================== RAG OPTIMIZER ==================== -->
+  <section id="tab-optimizer" class="tab reference-page optimizer-page" aria-labelledby="optimizerWelcomeTitle">
+<nav class="optimizer-anchor-nav" aria-label="Optimizer sections"><a href="#optimizer-setup">Search setup</a><a href="#optimizer-progress">Convergence</a><a href="#optimizer-results">Results</a></nav>
+      <section class="page-intro" aria-labelledby="page-title">
+        <div>
+          <div class="eyebrow"><span class="eyebrow-mark" aria-hidden="true"></span> RAG · llama.cpp tuning</div>
+          <h1 id="optimizer-page-title">Find the quality–latency frontier.</h1>
+          <p class="intro-copy">Compare rerankers and runtime settings against the same human-graded candidates. Keep quality and speed visible as separate objectives.</p>
+        </div>
+        <div class="intro-meta" aria-label="Optimization objectives">
+          <span class="meta-chip"><b>Maximize</b> nDCG</span>
+          <span class="meta-chip"><b>Minimize</b> latency</span>
+          <span class="meta-chip">Pareto search</span>
+        </div>
+      </section>
+
+      <section class="hero-grid" aria-label="Run overview">
+        <article class="hero-card">
+          <div class="hero-kicker"><span class="dot" aria-hidden="true"></span> Ready for configuration</div>
+          <h2>Optimize the runtime. Keep the relevance.</h2>
+          <p>Four search methods share one experiment history. Every completed evaluation is checkpointed so a run can resume after interruption.</p>
+          <div class="hero-bottom">
+            <button id="optimizerStart" class="btn primary" type="button" onclick="startOptimizerRun()">Start optimization <span aria-hidden="true">→</span></button>
+            <span class="hero-hint">Choose models and method budgets to prepare a local run.</span>
+          </div>
+        </article>
+        <article class="hero-card baseline-card" aria-labelledby="baseline-title">
+          <div>
+            <div class="panel-label" id="baseline-title">Historical baseline · Qwen3 Reranker 4B</div>
+            <div class="baseline-model"><span class="model-glyph" aria-hidden="true">Q</span> Q4_K_M <span class="baseline-tag">150 evaluations</span></div>
+          </div>
+          <div class="baseline-metrics">
+            <div class="baseline-metric"><span>nDCG</span><strong>0.8839</strong><small>baseline order 0.8406</small></div>
+            <div class="baseline-metric"><span>Mean latency</span><strong>268.9 <small>ms</small></strong><small>0 errors · 3 rounds</small></div>
+          </div>
+        </article>
+      </section>
+
+      <section class="metrics-grid" aria-label="Detected machine and evaluation data">
+        <article class="metric-card"><div class="metric-top"><span>Graphics</span><span class="metric-icon" aria-hidden="true">◈</span></div><strong>RTX 4080</strong><small>16 GB VRAM</small></article>
+        <article class="metric-card"><div class="metric-top"><span>Processor</span><span class="metric-icon" aria-hidden="true">⌘</span></div><strong>Core i9-13900K</strong><small>24 cores · 32 threads</small></article>
+        <article class="metric-card"><div class="metric-top"><span>llama.cpp</span><span class="metric-icon" aria-hidden="true">⌁</span></div><strong>Build 2.90.0</strong><small>CUDA 13 · local desktop</small></article>
+        <article class="metric-card"><div class="metric-top"><span>Evaluation set</span><span class="metric-icon" aria-hidden="true">▤</span></div><strong>50 × 10</strong><small>questions · candidates</small></article>
+      </section>
+
+      <section id="optimizer-setup" aria-labelledby="setup-title">
+        <div class="section-head">
+          <div><h2 id="setup-title">Search setup</h2><p>Choose models, then tune only parameters supported by this llama.cpp build.</p></div>
+          <span id="optimizerDatasetStatus" class="section-meta" role="status">Checking graded benchmark…</span>
+        </div>
+        <article class="panel">
+          <div class="panel-head">
+            <div><h3>Local llama.cpp server (Windows)</h3><p>Save once and double-click: it serves your LM Studio models until the PC shuts down.</p></div>
+            <a class="btn" href="/static/downloads/llama-rag.cmd" download>Download launcher</a>
+          </div>
+        </article>
+        <div class="two-col">
+          <article class="panel">
+            <div class="panel-head">
+              <div><h3>Candidate models</h3><p>Six user-selected files are present on this desktop.</p></div>
+              <span id="optimizerModelCount" class="count-pill">6 selected</span>
+            </div>
+            <div class="model-grid">
+              <label class="model-choice selected"><input type="checkbox" checked data-optimizer-model="qwen3-reranker-4b-q4km" onchange="refreshOptimizerModelCount()"><span class="model-info"><span class="model-title">Qwen3 Reranker 4B</span><span class="model-sub"><span class="type-tag">Reranker</span> Q4_K_M <span class="model-size">2.33 GB</span></span></span></label>
+              <label class="model-choice selected"><input type="checkbox" checked data-optimizer-model="bge-reranker-v2-m3-q8" onchange="refreshOptimizerModelCount()"><span class="model-info"><span class="model-title">BGE Reranker v2-m3</span><span class="model-sub"><span class="type-tag">Reranker</span> Q8_0 <span class="model-size">0.59 GB</span></span></span></label>
+              <label class="model-choice selected"><input type="checkbox" checked data-optimizer-model="supertron-2-8b-q8" onchange="refreshOptimizerModelCount()"><span class="model-info"><span class="model-title">Supertron-2 8B</span><span class="model-sub"><span class="type-tag">Reranker</span> Q8_0 <span class="model-size">7.50 GB</span></span></span></label>
+              <label class="model-choice selected"><input type="checkbox" checked data-optimizer-model="gemma-4-12b-q4km" onchange="refreshOptimizerModelCount()"><span class="model-info"><span class="model-title">Gemma 4 12B</span><span class="model-sub"><span class="type-tag llm">Prompt LLM</span> Q4_K_M <span class="model-size">6.87 GB</span></span></span></label>
+              <label class="model-choice selected"><input type="checkbox" checked data-optimizer-model="gemma-4-12b-qat-q4" onchange="refreshOptimizerModelCount()"><span class="model-info"><span class="model-title">Gemma 4 12B QAT</span><span class="model-sub"><span class="type-tag llm">Prompt LLM</span> Q4_0 <span class="model-size">6.50 GB</span></span></span></label>
+              <label class="model-choice selected"><input type="checkbox" checked data-optimizer-model="gemma-4-26b-a4b-qat-q4" onchange="refreshOptimizerModelCount()"><span class="model-info"><span class="model-title">Gemma 4 26B-A4B QAT</span><span class="model-sub"><span class="type-tag llm">Prompt LLM</span> Q4_0 <span class="model-size">13.45 GB</span></span></span></label>
+            </div>
+            <div class="panel-note"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.7"/><path d="M12 10.8v5.1M12 7.9h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Specialized rerankers and prompt-based LLMs use different inference paths. Compatibility is measured and recorded per model; an invalid response is an experiment result, not a silent fallback.</span></div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <div><h3>Runtime parameters</h3><p>Values come from build help and hardware limits.</p></div>
+              <span class="auto-tag">6 options detected</span>
+            </div>
+            <div class="param-list">
+              <label class="param-row"><input type="checkbox" checked disabled><span><span class="param-name">Context size</span><span class="param-flag">--ctx-size · -c</span></span><span class="param-range">range to set</span></label>
+              <label class="param-row"><input type="checkbox" checked disabled><span><span class="param-name">Logical batch</span><span class="param-flag">--batch-size · -b</span></span><span class="param-range">range to set</span></label>
+              <label class="param-row"><input type="checkbox" checked disabled><span><span class="param-name">Microbatch</span><span class="param-flag">--ubatch-size · -ub</span></span><span class="param-range">range to set</span></label>
+              <label class="param-row"><input type="checkbox" checked disabled><span><span class="param-name">GPU layers</span><span class="param-flag">--n-gpu-layers · -ngl</span></span><span class="param-range">0 → model max</span></label>
+              <label class="param-row"><input type="checkbox" checked disabled><span><span class="param-name">CPU threads</span><span class="param-flag">--threads · -t</span></span><span class="param-range">range to set</span></label>
+              <label class="param-row"><input type="checkbox" checked disabled><span><span class="param-name">Batch threads</span><span class="param-flag">--threads-batch · -tb</span></span><span class="param-range">range to set</span></label>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section aria-labelledby="strategy-title">
+        <div class="section-head">
+          <div><h2 id="strategy-title">Search strategy</h2><p>Each method proposes distinct configurations. All methods share the same cache and Pareto archive.</p></div>
+          <span class="section-meta">Illustrative allocation · adjustable</span>
+        </div>
+        <div class="strategy-grid" aria-label="Example budget split">
+          <article class="strategy-card sobol"><div class="strategy-name">Sobol</div><p>Balanced initial coverage</p><div class="strategy-allocation"><span>Budget share</span><strong>25%</strong></div><label class="allocation-count">Configurations <input type="number" min="0" max="5000" step="1" value="5" data-optimizer-allocation="sobol" aria-label="sobol configuration budget"></label><div class="allocation-track"><span></span></div></article>
+          <article class="strategy-card tpe"><div class="strategy-name">TPE</div><p>Promising-region proposals</p><div class="strategy-allocation"><span>Budget share</span><strong>25%</strong></div><label class="allocation-count">Configurations <input type="number" min="0" max="5000" step="1" value="5" data-optimizer-allocation="tpe" aria-label="tpe configuration budget"></label><div class="allocation-track"><span></span></div></article>
+          <article class="strategy-card pso"><div class="strategy-name">MOPSO</div><p>Discrete swarm refinement</p><div class="strategy-allocation"><span>Budget share</span><strong>25%</strong></div><label class="allocation-count">Configurations <input type="number" min="0" max="5000" step="1" value="5" data-optimizer-allocation="mopso" aria-label="mopso configuration budget"></label><div class="allocation-track"><span></span></div></article>
+          <article class="strategy-card nsga"><div class="strategy-name">NSGA-II</div><p>Diversity-preserving evolution</p><div class="strategy-allocation"><span>Budget share</span><strong>25%</strong></div><label class="allocation-count">Configurations <input type="number" min="0" max="5000" step="1" value="5" data-optimizer-allocation="nsga2" aria-label="nsga2 configuration budget"></label><div class="allocation-track"><span></span></div></article>
+        </div>
+        <div class="evaluation-plan" aria-label="Evaluation stages">
+          <div class="plan-step"><span class="step-no">01</span><div><strong>Screen</strong><span>5 fixed questions · one pass</span></div></div>
+          <div class="plan-step"><span class="step-no">02</span><div><strong>Repeat finalists</strong><span>Measure run-to-run variation</span></div></div>
+          <div class="plan-step"><span class="step-no">03</span><div><strong>Validate</strong><span>50 questions · 3 repeats</span></div></div>
+        </div>
+      </section>
+
+      <section id="optimizer-progress" aria-labelledby="progress-title">
+        <div class="section-head">
+          <div><h2 id="progress-title">Convergence and Pareto frontier</h2><p>Two objectives stay separate: relevance on the vertical axis, latency on the horizontal axis.</p></div>
+          <span id="optimizerChartStatus" class="preview-pill"><span class="dot" aria-hidden="true"></span>Illustrative chart</span>
+        </div>
+        <div class="chart-grid">
+          <article class="panel">
+            <div class="panel-head"><div><h3>Best observed by evaluation</h3><p>Convergence preview · no active run</p></div><div class="chart-legend"><span class="legend-key"><span class="legend-swatch"></span>nDCG</span><span class="legend-key"><span class="legend-swatch latency"></span>Latency</span></div></div>
+            <div class="chart-wrap">
+              <svg id="optimizerConvergenceChart" viewBox="0 0 600 205" role="img" aria-labelledby="convergence-title convergence-desc">
+                <title id="convergence-title">Illustrative optimizer convergence chart</title>
+                <desc id="convergence-desc">A mock line chart showing nDCG improving and latency falling over 12 evaluations. Values are for layout preview only.</desc>
+                <line class="chart-gridline" x1="52" y1="28" x2="570" y2="28"/><line class="chart-gridline" x1="52" y1="65" x2="570" y2="65"/><line class="chart-gridline" x1="52" y1="102" x2="570" y2="102"/><line class="chart-gridline" x1="52" y1="139" x2="570" y2="139"/><line class="chart-gridline" x1="52" y1="176" x2="570" y2="176"/>
+                <text class="chart-axis" x="11" y="31">0.90</text><text class="chart-axis" x="11" y="68">0.88</text><text class="chart-axis" x="11" y="105">0.86</text><text class="chart-axis" x="11" y="142">0.84</text>
+                <text class="chart-axis" x="52" y="194">1</text><text class="chart-axis" x="215" y="194">4</text><text class="chart-axis" x="385" y="194">8</text><text class="chart-axis" x="556" y="194">12</text>
+                <path class="chart-line-quality" d="M58 145 L102 129 L145 124 L188 108 L232 102 L275 84 L318 81 L361 72 L405 67 L448 62 L491 58 L535 54 L565 54"/>
+                <path class="chart-line-latency" d="M58 40 L102 59 L145 65 L188 86 L232 80 L275 101 L318 115 L361 112 L405 130 L448 139 L491 145 L535 151 L565 153"/>
+                <circle class="chart-point" cx="58" cy="145" r="3"/><circle class="chart-point" cx="188" cy="108" r="3"/><circle class="chart-point" cx="318" cy="81" r="3"/><circle class="chart-point" cx="448" cy="62" r="3"/><circle class="chart-point" cx="565" cy="54" r="3"/>
+              </svg>
+            </div>
+            <div class="chart-caption"><span>Mock trajectory only</span><span>Evaluation index →</span></div>
+          </article>
+          <article class="panel">
+            <div class="panel-head"><div><h3>Quality vs. latency</h3><p>Non-dominated configurations remain on the frontier</p></div><span class="count-pill">Pareto archive</span></div>
+            <div class="chart-wrap">
+              <svg id="optimizerParetoChart" viewBox="0 0 470 205" role="img" aria-labelledby="pareto-title pareto-desc">
+                <title id="pareto-title">Illustrative Pareto frontier</title>
+                <desc id="pareto-desc">A mock scatter plot with a cyan frontier and a gold historical baseline. Values are for layout preview only.</desc>
+                <line class="chart-gridline" x1="55" y1="30" x2="440" y2="30"/><line class="chart-gridline" x1="55" y1="67" x2="440" y2="67"/><line class="chart-gridline" x1="55" y1="104" x2="440" y2="104"/><line class="chart-gridline" x1="55" y1="141" x2="440" y2="141"/><line class="chart-gridline" x1="55" y1="177" x2="440" y2="177"/>
+                <text class="chart-axis" x="8" y="33">0.90</text><text class="chart-axis" x="8" y="70">0.88</text><text class="chart-axis" x="8" y="107">0.86</text><text class="chart-axis" x="8" y="144">0.84</text>
+                <text class="chart-axis" x="55" y="194">100</text><text class="chart-axis" x="175" y="194">250</text><text class="chart-axis" x="300" y="194">400</text><text class="chart-axis" x="418" y="194">550 ms</text>
+                <path class="frontier-line" d="M98 132 L148 106 L214 83 L283 67 L348 52 L400 43"/>
+                <circle class="pareto-point secondary" cx="103" cy="138" r="5"/><circle class="pareto-point" cx="148" cy="106" r="5"/><circle class="pareto-point secondary" cx="185" cy="117" r="4"/><circle class="pareto-point" cx="214" cy="83" r="5"/><circle class="pareto-point secondary" cx="248" cy="97" r="4"/><circle class="pareto-point" cx="283" cy="67" r="5"/><circle class="pareto-point baseline" cx="192" cy="73" r="5"/><circle class="pareto-point" cx="348" cy="52" r="5"/><circle class="pareto-point" cx="400" cy="43" r="5"/>
+              </svg>
+            </div>
+            <div class="chart-caption"><span>○ Historical baseline</span><span>← Faster · Higher nDCG ↑</span></div>
+          </article>
+        </div>
+      </section>
+
+      <section aria-labelledby="dataset-title">
+        <div class="section-head">
+          <div><h2 id="dataset-title">Evaluation source and raw record</h2><p>The same labeled candidates are reused for every configuration.</p></div>
+          <span class="section-meta">No retrieval or embedding during comparison</span>
+        </div>
+        <article class="panel">
+          <div class="run-data-row">
+            <div class="dataset-info">
+              <span class="file-icon" aria-hidden="true">JSON</span>
+              <div>
+                <strong>benchmark.json</strong>
+                <small>Human-graded reranking set · grades 0 / 1 / 2</small>
+                <div class="dataset-path">X:\rag-mcp\rag-private\data\rag-optimizer\benchmark.json</div>
+              </div>
+            </div>
+            <div class="dataset-stats">
+              <div class="dataset-stat"><strong>50</strong><span>questions</span></div>
+              <div class="dataset-stat"><strong>10</strong><span>candidates each</span></div>
+              <div class="dataset-stat"><strong>Fixed</strong><span>baseline order</span></div>
+            </div>
+          </div>
+          <div class="data-footer">
+            <span>Each evaluation, raw model response, settings, metrics, timing and errors are checkpointed in one run JSON.</span>
+            <span class="raw-file"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 16.5v3h14v-3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg> Download after run</span>
+          </div>
+        </article>
+      </section>
+
+      <section id="optimizer-results" aria-labelledby="results-title">
+        <div class="section-head">
+          <div><h2 id="results-title">Results</h2><p>Sorted by quality, with latency and variance shown beside it.</p></div>
+          <span class="section-meta">Historical baseline only · optimizer preview</span>
+        </div>
+        <div class="result-table-wrap">
+          <table>
+            <caption id="optimizerResultsCaption" class="section-meta" style="position:absolute;clip:rect(0 0 0 0);clip-path:inset(50%);height:1px;width:1px;overflow:hidden;white-space:nowrap">Historical baseline and imported optimizer configurations.</caption>
+            <thead><tr><th scope="col">Model / state</th><th scope="col">nDCG mean ± SD</th><th scope="col">Latency mean ± SD</th><th scope="col">Top 1</th><th scope="col">Errors</th><th scope="col">Frontier</th></tr></thead>
+            <tbody id="optimizerResultsBody">
+              <tr><td><span class="table-model"><span class="model-dot" aria-hidden="true"></span><strong>Qwen3 Reranker 4B</strong><span class="baseline-tag">historical</span></span></td><td><strong>0.8839</strong> <span class="muted-cell">± 0.0000</span></td><td><strong>268.9 ms</strong> <span class="muted-cell">± 0.5</span></td><td>96 / 150</td><td>0</td><td><span class="count-pill">baseline</span></td></tr>
+              <tr><td><span class="table-model"><span class="model-dot" style="background:var(--subtle)" aria-hidden="true"></span><strong>BGE Reranker v2-m3</strong></span></td><td class="muted-cell">Not evaluated</td><td class="muted-cell">—</td><td class="muted-cell">—</td><td class="muted-cell">—</td><td class="muted-cell">—</td></tr>
+              <tr><td><span class="table-model"><span class="model-dot" style="background:var(--subtle)" aria-hidden="true"></span><strong>Supertron-2 8B</strong></span></td><td class="muted-cell">Not evaluated</td><td class="muted-cell">—</td><td class="muted-cell">—</td><td class="muted-cell">—</td><td class="muted-cell">—</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="optimizer-report-import panel">
+          <label for="optimizerReportFile"><strong>Return a local run report</strong><span>Choose the JSON report returned by the local runner.</span></label>
+          <input id="optimizerReportFile" type="file" accept=".json,application/json" onchange="importOptimizerReport(this.files?.[0])">
+          <div id="optimizerRunStatus" class="section-meta" role="status">No manual run report imported.</div>
+        </div>
+        <div class="data-footer"><span>The web page only configures and imports runs; it never starts a process or benchmark.</span><span>nDCG ↑ · latency ↓</span></div>
+      </section>
+
+      <footer class="footer-note">RAG Optimizer · separate evaluation tool · designed for later RAG integration</footer>
+  </section>
+
+  <!-- ==================== IMPORT ==================== -->
+  <section id="tab-import" class="tab reference-page import-reference">
+    <div class="card ref-section import-destination">
+      <div class="ref-section-title"><span class="ref-section-icon">◇</span><div><h2>Destination</h2><p>Choose an existing collection or create a new one for the imported content.</p></div></div>
+      <div class="import-destination-grid">
+        <label>Collection<select id="importCollection" onchange="onImportCollectionChange()"></select></label>
+        <label>New collection<input id="importNewCollection" type="text" placeholder="e.g., Product Docs, HR Policies"></label>
+        <button class="btn ref-outline-btn" onclick="createCollection()">＋ Create Collection</button>
+      </div>
+    </div>
+
+    <div class="card ref-section import-progress" id="importProgressCard">
+      <div class="ref-section-title"><span class="ref-section-icon pulse-icon">⌁</span><div><h2>Ingestion Progress</h2><p>Current ingestion status and processing results.</p></div></div>
+      <div class="import-progress-grid">
+        <div class="import-status-box"><span>Status</span><strong id="importStatusLabel">Indexing</strong></div>
+        <div class="import-progress-main"><div class="row between"><span id="importIngestSummary">No active ingestion.</span><b id="importProgressPct">0%</b></div><div class="progress-wrap"><div class="progress-bar" id="importIngestBar"></div></div></div>
+        <div id="importIngestCounts" class="import-counts"></div>
+        <button id="importBtnPause" class="btn ref-outline-btn" onclick="pauseIngest()">Ⅱ Pause</button>
+        <button id="importBtnResume" class="btn ref-outline-btn hidden" onclick="resumeIngest()">▶ Resume</button>
+      </div>
+      <div id="importCurrentDoc" class="muted small hidden"></div>
+    </div>
+
+    <div class="card ref-section import-files">
+      <div class="ref-section-title"><span class="ref-section-icon">▤</span><div><h2>Files</h2><p>Add files or folders to be ingested. Supported formats include PDF, DOCX, TXT, MD, and more.</p></div></div>
+      <div id="dropzone" tabindex="0">
+        <svg width="44" height="44" viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0l-4 4m4-4l4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M4 15v3a2 2 0 002 2h12a2 2 0 002-2v-3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <p><strong>Drag and drop files or a folder here</strong></p><p class="muted">or choose an option below</p>
+        <div class="row center"><button class="btn primary" onclick="document.getElementById('fileInput').click()">▤ Select files</button><button class="btn" onclick="document.getElementById('dirInput').click()">□ Select folder</button></div>
+        <input type="file" id="fileInput" multiple hidden><input type="file" id="dirInput" webkitdirectory hidden>
+      </div>
+      <div id="uploadResults" class="reference-upload-results"></div>
+    </div>
+
+    <div class="card ref-section import-config" id="ingestConfigCard">
+      <div class="ref-section-title"><span class="ref-section-icon">⚙</span><div><h2>Ingestion Configuration</h2><p>Configure how imported content is classified and routed into collections.</p></div></div>
+      <div class="import-config-layout">
+        <div class="tabs-mini ref-config-tabs"><button id="modeManualBtn" class="active" onclick="setMode('manual')">◇ Manual</button><button id="modeAutoBtn" onclick="setMode('auto')">✧ Automatic (LLM)</button></div>
+        <div class="import-config-description"><span class="sparkle">✧</span><div><b>Automatic classification</b><p>Automatically classifies imported content using the configured model and routes high-confidence matches into existing categories; otherwise the document stays uncategorized.</p></div></div>
+      </div>
+      <div id="modeManual" class="reference-config-details"><div class="form-grid" id="manualForm"></div></div>
+      <div id="modeAuto" class="hidden reference-config-details"><div class="row"><label>LLM model <select id="autoModel"></select></label><button class="btn primary" id="btnSuggest" onclick="suggestConfig()">Analyze documents</button></div><div id="suggestionBox"></div></div>
+      <div class="row between ingest-actions reference-ingest-actions"><label class="check"><input type="checkbox" id="saveAsDefault"> save as collection default</label><span id="stagedCount" class="pill"></span><button class="btn primary big" id="btnStart" onclick="startIngest()">Start ingestion</button></div>
+    </div>
+  </section>
+
+  <!-- ==================== DOCUMENTS ==================== -->
+  <section id="tab-documents" class="tab reference-page documents-reference">
+    <div class="card documents-shell">
+      <div class="documents-filter-row">
+        <div class="doc-filter-wrap"><button class="btn doc-filter-button" id="docCollectionFilterBtn" type="button" onclick="toggleDocCollectionFilter()">◇ All collections⌄</button><div id="docCollectionFilterPanel" class="collection-filter-panel hidden"></div></div>
+        <select id="docFilterStatus" onchange="resetDocFilters()"><option value="">⌁ All statuses</option><option value="staged">Awaiting configuration</option><option value="pending">Queued</option><option value="extracting">Extracting</option><option value="chunking">Chunking</option><option value="embedding">Embeddings</option><option value="waiting">Waiting for LM Studio</option><option value="ready">Indexed</option><option value="error">Errors</option></select>
+        <div class="doc-search-wrap"><span>⌕</span><input type="search" id="docSearch" placeholder="Search documents (title, content, or metadata)..." oninput="debouncedDocs()"></div>
+        <button class="btn ref-outline-btn" onclick="loadDocuments()">↻ Refresh</button>
+      </div>
+      <div class="documents-bulk-row">
+        <span id="docsSelectedCount" class="docs-selected-count">0 selected</span><span class="bulk-sep"></span>
+        <label class="check docs-page-select"><input type="checkbox" id="docsSelectPage" onchange="toggleDocsPage(this.checked)"> page</label>
+        <button class="btn mini hidden" id="btnSelectFiltered" onclick="selectFilteredDocs()">Select all filtered</button><button class="btn mini hidden" id="btnClearSelection" onclick="clearDocsSelection()" disabled>Clear selection</button>
+        <button class="btn bulk-action" id="btnBulkClassifySelected" onclick="bulkClassifySelected()" disabled>✧ Reclassify selected</button>
+        <button class="btn bulk-action" id="btnBulkMoveSelected" onclick="bulkMoveSelected()" disabled>□ Move</button>
+        <button class="btn bulk-action" id="btnBulkReindexSelected" onclick="bulkReindexSelected()" disabled>↻ Reindex</button>
+        <button class="btn bulk-action hidden" id="btnBulkRetrySelected" onclick="bulkRetrySelected()" disabled>Retry</button>
+        <button class="btn bulk-action hidden" id="btnBulkCancelSelected" onclick="bulkCancelSelected()" disabled>Cancel processing</button>
+        <button class="btn danger bulk-action" id="btnBulkDeleteSelected" onclick="bulkDeleteSelected()" disabled>▱ Delete</button>
+      </div>
+      <div id="docsTable" class="documents-table-wrap"></div>
+      <div class="documents-footer"><span id="docsTotal" class="muted small"></span><div class="documents-pagination"><span>Rows per page:</span><select id="docsPageSize" onchange="state.docsLimit=+this.value;state.docsOffset=0;loadDocuments()"><option selected>25</option><option>50</option><option>100</option></select><button class="btn mini" id="docsPrev" onclick="docsPage(-1)">‹</button><span id="docsPageIndicator" class="page-indicator">1</span><button class="btn mini" id="docsNext" onclick="docsPage(1)">›</button></div></div>
+    </div>
+  </section>
+
+  <!-- ==================== SEARCH ==================== -->
+  <section id="tab-search" class="tab reference-page search-reference">
+    <div class="card search-main-bar">
+      <div class="search-main-input"><span>⌕</span><input type="text" id="searchQuery" placeholder="Ask the retrieval system..." onkeydown="if(event.key==='Enter')doSearch()"><button class="search-clear" type="button" onclick="document.getElementById('searchQuery').value=''">×</button></div>
+      <button class="btn primary search-submit" onclick="doSearch()">⌕ Search</button>
+    </div>
+    <div class="card search-tuning-strip">
+      <label><span class="search-tuning-icon">◇</span><b>Top-k ⓘ</b><input type="number" id="searchTopK" value="5" min="1" max="50"></label>
+      <label><span class="search-tuning-icon">♧</span><b>Reranker ⓘ</b><span class="toggle-pill on search-static-toggle">Enabled</span></label>
+      <label class="search-scope-control"><span class="search-tuning-icon">◎</span><b>Scope ⓘ</b><select id="searchScopeSelect"><option>Default (All enabled, except Knowledge Base)</option></select></label>
+      <input type="number" id="searchMinScore" value="0" min="0" max="1" step="0.05" class="hidden">
+      <input type="text" id="searchDocumentId" class="hidden"><input type="text" id="searchAuthor" class="hidden"><input type="text" id="searchSourcePath" class="hidden"><input type="text" id="searchChapter" class="hidden"><input type="number" id="searchPage" class="hidden">
+    </div>
+    <div class="card search-scope-card">
+      <div class="search-scope-copy"><div class="ref-section-title no-border"><span class="ref-section-icon">◇</span><div><h2>Collection Scope</h2><p>Control which collections are searched for this query.</p></div></div><div class="search-rule-note"><span>ⓘ</span><b>Default search rule:</b> Most collections are enabled (searched) by default, except “Knowledge Base”, which is disabled by default.</div></div>
+      <div class="search-collections-reference"><div class="search-collections-head"><b>Collections</b><span>Default for Search ⓘ</span></div><div class="search-collections" id="searchCollections"></div></div>
+    </div>
+    <div id="searchDiagnostics" class="card hidden"></div><div id="evidenceGraph" class="card hidden"></div>
+    <div id="searchResults" class="search-results search-reference-results"><div class="search-output-grid"><div id="evidencePreview" class="card evidence-preview"><p class="muted small">Run a search to preview the strongest grounded evidence.</p></div><div id="rankedResults" class="card ranked-results"><p class="muted small">Ranked results will appear here.</p></div></div></div>
+    <div class="card search-observability hidden"><div class="card-head"><h2>Retrieval observability</h2><button class="btn" onclick="loadSearchMetrics()">↻ Refresh</button></div><div id="searchMetrics" class="small muted">No data yet.</div></div>
+  </section>
+
+  <!-- ==================== SETTINGS ==================== -->
+  <section id="tab-settings" class="tab reference-page settings-reference">
+    <div class="card settings-runtime-reference">
+      <div class="ref-section-title"><span class="ref-section-icon">◇</span><div><h2>Models & Runtime</h2><p>Configure models, inference behavior, and runtime execution parameters.</p></div></div>
+      <div class="settings-runtime-layout">
+        <div class="settings-model-list reference-settings-models">
+          <div class="settings-model-row"><span class="settings-model-icon">◇</span><div><b>Embedding Model</b><small>Used for document and query embeddings.</small></div><select id="embeddingModel"></select><em id="embeddingModelState">✓ In Use</em></div>
+          <div class="settings-model-row"><span class="settings-model-icon">◇</span><div><b>Reranker (4B)</b><small>Used for result reranking and relevance.</small></div><select id="rerankerModel" onchange="scheduleRerankerModelSave()"></select><em id="rerankerModelState">✓ In Use</em></div>
+          <div class="settings-model-row"><span class="settings-model-icon">◇</span><div><b>Rerank Backend</b><small>llama.cpp requires a rank-pooling server.</small></div><select id="rerankerBackend" onchange="saveRerankBackend()"><option value="lmstudio">LM Studio</option><option value="llama.cpp">llama.cpp</option></select><input type="url" id="rerankerUrl" aria-label="Rank endpoint URL" placeholder="http://host:port" onchange="saveRerankBackend()"></div>
+          <div class="settings-model-row"><span class="settings-model-icon">✧</span><div><b>Classification</b><small>Existing-category classification workflow.</small></div><select id="llmModel"></select><em id="llmModelState">Configured</em></div>
+          <div class="settings-model-row"><span class="settings-model-icon cube-line">⬡</span><div><b>Resident-Model Behavior</b><small>Model residency and latency preference.</small></div><label class="resident-display"><input type="checkbox" id="keepRerankerLoaded"> Keep loaded (resident)</label><em>∞ Always On</em></div>
+        </div>
+        <div class="settings-worker-panel"><div class="settings-worker-title"><span>⚙</span><div><b>Concurrency / Worker Queue</b><small>Current processing and queue behavior.</small></div></div><div class="worker-setting-row"><span>Worker Concurrency ⓘ</span><strong id="workerConcurrencyDisplay">1</strong><small>Current active worker profile.</small></div><div class="worker-setting-row"><span>Queue Size ⓘ</span><strong id="workerQueueDisplay">0</strong><small>Current queued work.</small></div><div class="worker-setting-row"><span>Queue Policy ⓘ</span><strong>FIFO</strong><small>First in, first out.</small></div><div class="worker-auto-row"><span class="search-toggle on"></span><div><b>Automatic runtime management</b><small>Runtime follows the configured resident model profile.</small></div></div></div>
+      </div>
+      <div class="settings-runtime-controls hidden"><label>LM Studio endpoint<input type="text" id="lmUrl"></label><button class="btn" onclick="testLM()">Test connection</button><button class="btn primary" onclick="saveLM()">Save</button><div id="lmTestResult"></div><button onclick="loadModels(true)">Refresh</button><button onclick="saveModels()">Save models</button><span id="modelsInfo"></span></div>
+    </div>
+
+    <div class="settings-reference-middle settings-two-col">
+      <div class="card settings-section reference-collection-behavior"><div class="ref-section-title"><span class="ref-section-icon">◇</span><div><h2>Collection Search Behavior</h2><p>Configure which collections are included in default search (global search).</p></div></div><div id="collectionBehaviorTable"></div></div>
+      <div class="card settings-section reference-sources"><div class="card-head"><div class="ref-section-title no-border"><span class="ref-section-icon">□</span><div><h2>Directory Sources & Auto-Sync</h2><p>Manage document sources, synchronization cadence, and update behavior.</p></div></div><button class="btn primary" onclick="openAddSource()">＋ Add Source</button></div><div id="sourcesList"></div></div>
+    </div>
+
+    <div class="card settings-section reference-system"><div class="ref-section-title"><span class="ref-section-icon">▣</span><div><h2>System / Server</h2><p>Core services, runtime health, and version information.</p></div></div><div id="systemServerGrid" class="system-server-grid"></div></div>
+
+    <div class="settings-advanced-hidden hidden" aria-hidden="true"><p>Books are classified only into existing categories; unmatched books remain uncategorized.</p>
+      <input type="text" id="newCategoryName"><input type="text" id="newCategoryDescription"><button onclick="createBookCategory()">Add category</button><div id="categoriesList"></div><textarea id="overridesJson"></textarea><button onclick="saveOverrides()">Save overrides</button><span id="overridesMsg"></span><input type="password" id="apiTokenField"><div id="mcpInfo"></div>
+    </div>
+  </section>
+</main>
+
+<div id="modal" class="modal hidden" onclick="if(event.target===this)closeModal()">
+  <div class="modal-box">
+    <div class="card-head"><h2 id="modalTitle"></h2><button class="btn" onclick="closeModal()">✕</button></div>
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+<dialog id="actionDialog" class="action-dialog" aria-labelledby="actionTitle" aria-describedby="actionMessage">
+<form method="dialog"><h2 id="actionTitle"></h2><p id="actionMessage" class="muted"></p>
+<label id="actionInputWrap" class="hidden">Name<input id="actionInput" type="text"></label>
+<label id="actionSelectWrap" class="hidden">Destination collection<select id="actionSelect"></select></label>
+<div class="dialog-actions"><button class="btn" value="cancel" autofocus>Cancel</button><button id="actionSubmit" class="btn primary" value="accept">Continue</button></div></form></dialog>
+<div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

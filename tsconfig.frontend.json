@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "preserve",
+    "lib": ["DOM", "ES2022"],
+    "strict": false,
+    "skipLibCheck": true,
+    "noEmitOnError": true,
+    "rootDir": "app/static",
+    "outDir": "app/static"
+  },
+  "files": ["app/static/app.ts"]
+}
